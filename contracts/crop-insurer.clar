@@ -311,3 +311,156 @@
     )
   )
 )
+
+;; Register farmer for platform access
+(define-public (register-farmer
+  (farm-name (string-ascii 100))
+  (location (string-ascii 200))
+  (farm-size-hectares uint)
+  (primary-crop (string-ascii 50))
+  )
+  (let
+    (
+      (current-time (unwrap-panic (get-stacks-block-info? time (- stacks-block-height u1))))
+    )
+    (begin
+      (asserts! (> farm-size-hectares u0) (err ERR_INVALID_AMOUNT))
+      
+      ;; Store farmer registration data (simplified)
+      ;; In full implementation, would maintain farmer registry
+      (ok true)
+    )
+  )
+)
+
+;; Update risk factors for better premium calculation
+(define-public (update-risk-factors
+  (location (string-ascii 200))
+  (crop-type (string-ascii 50))
+  (base-premium-rate uint)
+  (historical-loss-ratio uint)
+  (climate-risk-multiplier uint)
+  )
+  (begin
+    (asserts! (is-eq tx-sender CONTRACT_OWNER) (err ERR_NOT_AUTHORIZED))
+    
+    (map-set risk-factors
+      { location: location, crop-type: crop-type }
+      {
+        base-premium-rate: base-premium-rate,
+        historical-loss-ratio: historical-loss-ratio,
+        climate-risk-multiplier: climate-risk-multiplier,
+        seasonal-adjustment: u100,
+        last-updated: stacks-block-height
+      }
+    )
+    
+    (ok true)
+  )
+)
+
+;; Automated trigger check for weather-based payouts
+(define-public (check-automatic-triggers
+  (policy-id uint)
+  (location-id (string-ascii 100))
+  )
+  (let
+    (
+      (policy (unwrap! (map-get? insurance-policies { policy-id: policy-id }) (err ERR_POLICY_NOT_FOUND)))
+      (current-time (unwrap-panic (get-stacks-block-info? time (- stacks-block-height u1))))
+      (weather-data (map-get? weather-reports { location-id: location-id, date: current-time }))
+    )
+    (begin
+      (asserts! (is-eq (get status policy) STATUS_ACTIVE) (err ERR_POLICY_NOT_FOUND))
+      (asserts! (<= current-time (get end-date policy)) (err ERR_INVALID_COVERAGE_PERIOD))
+      
+      ;; Simplified trigger logic - in production would evaluate complex weather conditions
+      (match weather-data
+        weather-info
+        (let
+          (
+            (rainfall (get rainfall-mm weather-info))
+            (temperature (get temperature-celsius weather-info))
+            (triggered (or (< rainfall u10) (> temperature 40))) ;; drought or extreme heat
+          )
+          (if triggered
+            ;; Automatically process claim
+            (process-insurance-claim policy-id TRIGGER_DROUGHT "automatic-weather-trigger")
+            (ok u0)
+          )
+        )
+        (err ERR_POLICY_NOT_FOUND)
+      )
+    )
+  )
+)
+
+;; Verify satellite and IoT sensor data
+(define-public (verify-sensor-data
+  (location-id (string-ascii 100))
+  (date uint)
+  (satellite-ndvi uint)
+  (soil-moisture uint)
+  )
+  (let
+    (
+      (current-report (map-get? weather-reports { location-id: location-id, date: date }))
+    )
+    (begin
+      (asserts! (is-eq tx-sender CONTRACT_OWNER) (err ERR_NOT_AUTHORIZED))
+      
+      ;; Update existing weather report with satellite/IoT data
+      (match current-report
+        existing-report
+        (begin
+          (map-set weather-reports
+            { location-id: location-id, date: date }
+            (merge existing-report 
+              {
+                soil-moisture: soil-moisture,
+                verified: true
+              }
+            )
+          )
+          (ok true)
+        )
+        (err ERR_POLICY_NOT_FOUND)
+      )
+    )
+  )
+)
+
+;; Create investment pool for risk distribution
+(define-public (create-investment-pool
+  (pool-name (string-ascii 100))
+  (initial-capital uint)
+  (geographic-focus (string-ascii 100))
+  (crop-focus (string-ascii 100))
+  (expected-return uint)
+  )
+  (let
+    (
+      (pool-id (var-get next-policy-id))
+    )
+    (begin
+      (asserts! (is-eq tx-sender CONTRACT_OWNER) (err ERR_NOT_AUTHORIZED))
+      (asserts! (> initial-capital u0) (err ERR_INVALID_AMOUNT))
+      
+      (map-set investment-pools
+        { pool-id: pool-id }
+        {
+          pool-name: pool-name,
+          total-capital: initial-capital,
+          available-capital: initial-capital,
+          total-policies-covered: u0,
+          expected-return: expected-return,
+          geographic-focus: geographic-focus,
+          crop-focus: crop-focus,
+          investors: (list)
+        }
+      )
+      
+      (ok pool-id)
+    )
+  )
+)
