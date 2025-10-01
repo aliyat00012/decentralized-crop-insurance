@@ -92,7 +92,7 @@
 
 ;; Premium Calculation Factors
 (define-map risk-factors
-  { location: (string-ascii 100), crop-type: (string-ascii 50) }
+  { location: (string-ascii 200), crop-type: (string-ascii 50) }
   {
     base-premium-rate: uint,
     historical-loss-ratio: uint,
@@ -129,7 +129,7 @@
 
 (define-read-only (calculate-premium
   (coverage-amount uint)
-  (location (string-ascii 100))
+  (location (string-ascii 200))
   (crop-type (string-ascii 50))
   (coverage-period-days uint)
   )
